@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
 import { Bell, CheckCircle2, FileSpreadsheet, Menu, Plus } from 'lucide-react';
-import { auth, googleProvider, testConnection } from './lib/firebase';
+import {
+  auth,
+  authEmailToUsername,
+  firebaseProjectInfo,
+  testConnection,
+  usernameToAuthEmail,
+} from './lib/firebase';
 import {
   createExpense,
   createMaintenance,
@@ -91,13 +104,26 @@ function parseFriendlyError(err: unknown): string {
     return 'Kuota harian Firebase Firestore tercapai. Kuota akan reset besok.';
   }
   if (raw.includes('Missing or insufficient permissions')) {
-    return 'Akses ditolak oleh aturan keamanan Firestore. Pastikan akun Google Anda terverifikasi.';
+    return 'Akses ditolak oleh aturan keamanan Firestore. Silakan masuk kembali.';
   }
-  if (raw.includes('popup-closed-by-user')) {
-    return 'Jendela login Google ditutup sebelum selesai.';
+  if (raw.includes('auth/operation-not-allowed')) {
+    return `Metode Email/Password belum aktif di Firebase Console (${firebaseProjectInfo.projectId}). Buka Authentication → Sign-in method → Email/Password → Enable.`;
   }
-  if (raw.includes('popup-blocked')) {
-    return 'Jendela popup login diblokir browser. Izinkan popup untuk situs ini.';
+  if (
+    raw.includes('auth/invalid-credential') ||
+    raw.includes('auth/wrong-password') ||
+    raw.includes('auth/user-not-found')
+  ) {
+    return 'Username atau password salah. Jika akun belum dibuat, gunakan tab Aktivasi / Daftar.';
+  }
+  if (raw.includes('auth/email-already-in-use')) {
+    return 'Username tersebut sudah terdaftar. Silakan langsung masuk lewat tab Masuk.';
+  }
+  if (raw.includes('auth/weak-password')) {
+    return 'Password terlalu lemah. Gunakan minimal 6 karakter.';
+  }
+  if (raw.includes('auth/too-many-requests')) {
+    return 'Terlalu banyak percobaan login. Silakan tunggu beberapa menit lalu coba lagi.';
   }
   return raw || 'Terjadi kesalahan saat memproses data ke Firebase.';
 }
@@ -273,10 +299,28 @@ function ArmadaApp() {
   const demoSeeded = Boolean(workspace?.demoSeeded);
 
   // --- Auth Handlers ---
-  const handleGoogleSignIn = async () => {
+  const handleLogin = async (username: string, password: string) => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const email = usernameToAuthEmail(username);
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      setAuthError(parseFriendlyError(err));
+    }
+  };
+
+  const handleRegister = async (
+    username: string,
+    newDisplayName: string,
+    password: string
+  ) => {
+    setAuthError(null);
+    try {
+      const email = usernameToAuthEmail(username);
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      const cleanName = newDisplayName.trim().slice(0, 100) || username;
+      await updateProfile(cred.user, { displayName: cleanName });
+      await ensureUserWorkspace(cred.user.uid, cleanName);
     } catch (err) {
       setAuthError(parseFriendlyError(err));
     }
@@ -457,11 +501,19 @@ function ArmadaApp() {
   }
 
   if (!user) {
-    return <AuthGate onGoogleSignIn={handleGoogleSignIn} errorMessage={authError} />;
+    return (
+      <AuthGate
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        errorMessage={authError}
+        onClearError={() => setAuthError(null)}
+        firebaseProjectId={firebaseProjectInfo.projectId}
+      />
+    );
   }
 
   const meta = SECTION_META[activeSection];
-  const userHandle = user.email ? user.email.split('@')[0] : 'pengguna';
+  const userHandle = authEmailToUsername(user.email, 'pengguna');
 
   return (
     <div className="min-h-screen flex">

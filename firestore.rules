@@ -167,13 +167,13 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (isOwnerId(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(userId)
         && isOwnerId(userId)
         && isValidUserWorkspace(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(userId)
         && isValidUserWorkspace(incoming(), existing().ownerId)
         && incoming().ownerId == existing().ownerId
@@ -190,13 +190,13 @@ service cloud.firestore {
     match /vehicles/{vehicleId} {
       allow get: if isSignedIn() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(vehicleId)
         && isValidVehicle(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(vehicleId)
         && isValidVehicle(incoming())
         && incoming().ownerId == existing().ownerId
@@ -210,21 +210,21 @@ service cloud.firestore {
             'taxAnnualDue', 'tax5YearDue', 'kirRequired', 'kirDue', 'notes', 'updatedAt'
           ]))
         );
-      allow delete: if isVerified() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     // --- Collection: /expenses/{expenseId} ---
     match /expenses/{expenseId} {
       allow get: if isSignedIn() && isValidId(expenseId) && (existing().ownerId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(expenseId)
         && isValidExpense(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid);
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(expenseId)
         && isValidExpense(incoming())
         && incoming().ownerId == existing().ownerId
@@ -238,21 +238,21 @@ service cloud.firestore {
             'description', 'updatedAt'
           ]) && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid))
         );
-      allow delete: if isVerified() && isValidId(expenseId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(expenseId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     // --- Collection: /maintenance/{recordId} ---
     match /maintenance/{recordId} {
       allow get: if isSignedIn() && isValidId(recordId) && (existing().ownerId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(recordId)
         && isValidMaintenance(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid);
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(recordId)
         && isValidMaintenance(incoming())
         && incoming().ownerId == existing().ownerId
@@ -266,7 +266,7 @@ service cloud.firestore {
             'nextDueOdometer', 'cost', 'notes', 'updatedAt'
           ]) && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid))
         );
-      allow delete: if isVerified() && isValidId(recordId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(recordId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     // --- Admins Collection (Read-only for self check) ---

@@ -9,6 +9,24 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+const SYNTHETIC_AUTH_DOMAIN = 'armadasppg.app';
+
+export function usernameToAuthEmail(rawUsername: string): string {
+  const cleaned = rawUsername.trim().toLowerCase();
+  if (cleaned.includes('@')) return cleaned;
+  const safeUser = cleaned.replace(/[^a-z0-9._\-]/g, '');
+  return `${safeUser}@${SYNTHETIC_AUTH_DOMAIN}`;
+}
+
+export function authEmailToUsername(email: string | null | undefined, fallback = 'pengguna'): string {
+  if (!email) return fallback;
+  const suffix = `@${SYNTHETIC_AUTH_DOMAIN}`;
+  if (email.toLowerCase().endsWith(suffix)) {
+    return email.slice(0, -suffix.length);
+  }
+  return email.split('@')[0] || fallback;
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
