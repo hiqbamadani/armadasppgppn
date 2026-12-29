@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
-  updateProfile,
   type User,
 } from 'firebase/auth';
 import { Bell, CheckCircle2, FileSpreadsheet, Menu, Plus } from 'lucide-react';
@@ -114,13 +112,7 @@ function parseFriendlyError(err: unknown): string {
     raw.includes('auth/wrong-password') ||
     raw.includes('auth/user-not-found')
   ) {
-    return 'Username atau password salah. Jika akun belum dibuat, gunakan tab Aktivasi / Daftar.';
-  }
-  if (raw.includes('auth/email-already-in-use')) {
-    return 'Username tersebut sudah terdaftar. Silakan langsung masuk lewat tab Masuk.';
-  }
-  if (raw.includes('auth/weak-password')) {
-    return 'Password terlalu lemah. Gunakan minimal 6 karakter.';
+    return 'Username atau password salah.';
   }
   if (raw.includes('auth/too-many-requests')) {
     return 'Terlalu banyak percobaan login. Silakan tunggu beberapa menit lalu coba lagi.';
@@ -309,23 +301,6 @@ function ArmadaApp() {
     }
   };
 
-  const handleRegister = async (
-    username: string,
-    newDisplayName: string,
-    password: string
-  ) => {
-    setAuthError(null);
-    try {
-      const email = usernameToAuthEmail(username);
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      const cleanName = newDisplayName.trim().slice(0, 100) || username;
-      await updateProfile(cred.user, { displayName: cleanName });
-      await ensureUserWorkspace(cred.user.uid, cleanName);
-    } catch (err) {
-      setAuthError(parseFriendlyError(err));
-    }
-  };
-
   const handleSignOut = async () => {
     try {
       await signOut(auth);
@@ -504,10 +479,8 @@ function ArmadaApp() {
     return (
       <AuthGate
         onLogin={handleLogin}
-        onRegister={handleRegister}
         errorMessage={authError}
         onClearError={() => setAuthError(null)}
-        firebaseProjectId={firebaseProjectInfo.projectId}
       />
     );
   }

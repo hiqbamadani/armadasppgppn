@@ -8,45 +8,23 @@ import {
   Lock,
   Truck,
   User,
-  UserPlus,
 } from 'lucide-react';
 
 interface AuthGateProps {
   onLogin: (username: string, password: string) => Promise<void>;
-  onRegister: (username: string, displayName: string, password: string) => Promise<void>;
   errorMessage: string | null;
   onClearError: () => void;
-  firebaseProjectId: string;
 }
 
 const HERO_IMAGE = '/src/assets/images/fleet_hero_van_1798516369912.jpg';
 
-export function AuthGate({
-  onLogin,
-  onRegister,
-  errorMessage,
-  onClearError,
-  firebaseProjectId,
-}: AuthGateProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+export function AuthGate({ onLogin, errorMessage, onClearError }: AuthGateProps) {
   const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [heroError, setHeroError] = useState(false);
-
-  const switchMode = (next: 'login' | 'register') => {
-    setMode(next);
-    setLocalError(null);
-    onClearError();
-    if (next === 'register' && !username) {
-      setUsername('Obym');
-      setDisplayName('Obym (Admin)');
-    }
-  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -66,22 +44,10 @@ export function AuthGate({
       setLocalError('Password minimal 6 karakter.');
       return;
     }
-    if (mode === 'register' && password !== confirmPassword) {
-      setLocalError('Konfirmasi password tidak cocok.');
-      return;
-    }
 
     setSubmitting(true);
     try {
-      if (mode === 'login') {
-        await onLogin(cleanUser, password);
-      } else {
-        await onRegister(
-          cleanUser,
-          displayName.trim() || cleanUser,
-          password
-        );
-      }
+      await onLogin(cleanUser, password);
     } finally {
       setSubmitting(false);
     }
@@ -148,51 +114,21 @@ export function AuthGate({
               </div>
             </div>
 
-            {/* Username & Password Card */}
+            {/* Login-only Card */}
             <div className="lg:col-span-6 flex items-center justify-center">
               <div className="w-full max-w-md bg-white border border-teal-200/80 rounded-2xl p-7 sm:p-8 shadow-sm">
-                <div className="flex items-center gap-3 mb-5">
+                <div className="flex items-center gap-3 mb-6">
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-500 to-sky-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    {mode === 'login' ? (
-                      <KeyRound className="w-5 h-5" />
-                    ) : (
-                      <UserPlus className="w-5 h-5" />
-                    )}
+                    <KeyRound className="w-5 h-5" />
                   </div>
                   <div>
                     <h2 className="text-xl font-bold text-slate-900">
-                      {mode === 'login' ? 'Masuk ke Armada SPPG' : 'Aktivasi Akun Baru'}
+                      Masuk ke Armada SPPG
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Autentikasi Firebase via username & password
+                      Masukkan username dan password akun Anda
                     </p>
                   </div>
-                </div>
-
-                {/* Mode tabs */}
-                <div className="grid grid-cols-2 gap-1 p-1 bg-teal-50/90 border border-teal-100 rounded-xl mb-5">
-                  <button
-                    type="button"
-                    onClick={() => switchMode('login')}
-                    className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      mode === 'login'
-                        ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs'
-                        : 'text-teal-800 hover:bg-white/70'
-                    }`}
-                  >
-                    Masuk
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('register')}
-                    className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      mode === 'register'
-                        ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs'
-                        : 'text-teal-800 hover:bg-white/70'
-                    }`}
-                  >
-                    Aktivasi / Daftar
-                  </button>
                 </div>
 
                 {shownError && (
@@ -220,31 +156,12 @@ export function AuthGate({
                         autoComplete="username"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="Contoh: Obym"
+                        placeholder="Masukkan username"
                         className="w-full pl-9 pr-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-600"
                         required
                       />
                     </div>
                   </div>
-
-                  {mode === 'register' && (
-                    <div>
-                      <label
-                        htmlFor="auth-displayname"
-                        className="block text-xs font-semibold text-slate-700 mb-1.5"
-                      >
-                        Nama Tampilan
-                      </label>
-                      <input
-                        id="auth-displayname"
-                        type="text"
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="Nama pengelola armada"
-                        className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-600"
-                      />
-                    </div>
-                  )}
 
                   <div>
                     <label
@@ -258,10 +175,10 @@ export function AuthGate({
                       <input
                         id="auth-password"
                         type={showPassword ? 'text' : 'password'}
-                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                        autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={mode === 'login' ? 'Masukkan password' : 'Minimal 6 karakter'}
+                        placeholder="Masukkan password"
                         className="w-full pl-9 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-600"
                         required
                       />
@@ -280,46 +197,14 @@ export function AuthGate({
                     </div>
                   </div>
 
-                  {mode === 'register' && (
-                    <div>
-                      <label
-                        htmlFor="auth-confirm"
-                        className="block text-xs font-semibold text-slate-700 mb-1.5"
-                      >
-                        Konfirmasi Password
-                      </label>
-                      <input
-                        id="auth-confirm"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Ulangi password"
-                        className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-600"
-                        required
-                      />
-                    </div>
-                  )}
-
                   <button
                     type="submit"
                     disabled={submitting}
                     className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-700 hover:to-sky-700 disabled:opacity-60 rounded-xl shadow-sm transition-all cursor-pointer mt-2"
                   >
-                    {submitting
-                      ? 'Memproses...'
-                      : mode === 'login'
-                        ? 'Masuk'
-                        : 'Aktifkan & Masuk'}
+                    {submitting ? 'Memproses...' : 'Masuk'}
                   </button>
                 </form>
-
-                {mode === 'register' && (
-                  <p className="text-[11px] text-slate-500 mt-4 leading-relaxed">
-                    Jika akun <strong>Obym</strong> belum terdaftar di Firebase project{' '}
-                    <span className="font-mono">{firebaseProjectId}</span>, gunakan tab ini satu kali untuk mengaktifkannya.
-                  </p>
-                )}
 
                 <div className="mt-5 pt-4 border-t border-slate-100 space-y-2">
                   <div className="flex items-center gap-2.5 text-xs text-slate-600">
