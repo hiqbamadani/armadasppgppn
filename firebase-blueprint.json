@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Metadata ruang kerja pengguna untuk melacak status inisialisasi data contoh.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik akun Firebase Auth."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Nama tampilan pengelola armada."
+        },
+        "demoSeeded": {
+          "type": "boolean",
+          "description": "Penanda apakah data contoh sudah pernah dimuat satu kali."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen dari server."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan dokumen dari server."
+        }
+      },
+      "required": ["ownerId", "displayName", "demoSeeded", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Data mobil operasional yang dipinjamkan ke unit Dapur SPPG beserta jadwal pajak dan KIR.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\s\\-]+$"
+        },
+        "brandModel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "year": {
+          "type": "integer"
+        },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["Blind Van", "Box Pendingin", "Pick Up", "Minibus", "Truk Box"]
+        },
+        "sppgUnit": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "picName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "picPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "loanDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Aktif", "Perawatan", "Nonaktif"]
+        },
+        "odometer": {
+          "type": "number"
+        },
+        "taxAnnualDue": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "tax5YearDue": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "kirRequired": {
+          "type": "boolean"
+        },
+        "kirDue": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "plateNumber",
+        "brandModel",
+        "year",
+        "vehicleType",
+        "sppgUnit",
+        "picName",
+        "picPhone",
+        "loanDate",
+        "status",
+        "odometer",
+        "taxAnnualDue",
+        "tax5YearDue",
+        "kirRequired",
+        "kirDue",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Catatan pengeluaran operasional per kendaraan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vehicleId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "sppgUnit": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "BBM",
+            "Tol & Parkir",
+            "Servis & Perbaikan",
+            "Pajak & STNK",
+            "Uji KIR",
+            "Suku Cadang & Ban",
+            "Lainnya"
+          ]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "odometer": {
+          "type": "number"
+        },
+        "vendor": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "receiptNo": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "vehicleId",
+        "plateNumber",
+        "sppgUnit",
+        "date",
+        "monthKey",
+        "category",
+        "amount",
+        "odometer",
+        "vendor",
+        "receiptNo",
+        "description",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaintenanceRecord": {
+      "title": "MaintenanceRecord",
+      "description": "Riwayat servis berkala, perbaikan, uji KIR, dan perpanjangan pajak kendaraan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vehicleId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "sppgUnit": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "recordType": {
+          "type": "string",
+          "enum": ["Servis Berkala", "Perbaikan", "Uji KIR", "Perpanjangan Pajak"]
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "odometer": {
+          "type": "number"
+        },
+        "workshopOrAgency": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "resultStatus": {
+          "type": "string",
+          "enum": ["Selesai", "Lulus", "Perlu Perbaikan", "Terjadwal"]
+        },
+        "nextDueDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "nextDueOdometer": {
+          "type": "number"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "vehicleId",
+        "plateNumber",
+        "sppgUnit",
+        "recordType",
+        "date",
+        "odometer",
+        "workshopOrAgency",
+        "resultStatus",
+        "nextDueDate",
+        "nextDueOdometer",
+        "cost",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Dokumen profil dan penanda ruang kerja milik pengguna."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Koleksi mobil operasional SPPG milik pengguna."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Koleksi transaksi pengeluaran per mobil."
+    },
+    "/maintenance/{recordId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRecord" },
+      "description": "Koleksi riwayat servis, perbaikan, uji KIR, dan perpanjangan pajak."
+    }
+  }
+}

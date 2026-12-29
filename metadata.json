@@ -1,0 +1,6 @@
+{
+  "name": "Armada SPPG",
+  "description": "Aplikasi monitoring mobil operasional yang dipinjamkan ke dapur SPPG lengkap dengan pengeluaran per mobil, riwayat servis dan KIR, notifikasi jadwal perpanjangan pajak/KIR, serta laporan bulanan Excel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

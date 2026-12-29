@@ -1,0 +1,278 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerId(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'hiqbamadani@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalIsoDate(val) {
+      return val is string && (val.size() == 0 || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserWorkspace(data, expectedUid) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'demoSeeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'demoSeeded', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == expectedUid && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.demoSeeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+          'ownerId', 'plateNumber', 'brandModel', 'year', 'vehicleType',
+          'sppgUnit', 'picName', 'picPhone', 'loanDate', 'status',
+          'odometer', 'taxAnnualDue', 'tax5YearDue', 'kirRequired', 'kirDue',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'plateNumber', 'brandModel', 'year', 'vehicleType',
+          'sppgUnit', 'picName', 'picPhone', 'loanDate', 'status',
+          'odometer', 'taxAnnualDue', 'tax5YearDue', 'kirRequired', 'kirDue',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128 && isValidId(data.ownerId)
+        && data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 24 && data.plateNumber.matches('^[A-Z0-9\\s\\-]+$')
+        && data.brandModel is string && data.brandModel.size() >= 2 && data.brandModel.size() <= 80
+        && data.year is int && data.year >= 1990 && data.year <= 2035
+        && data.vehicleType in ['Blind Van', 'Box Pendingin', 'Pick Up', 'Minibus', 'Truk Box']
+        && data.sppgUnit is string && data.sppgUnit.size() >= 2 && data.sppgUnit.size() <= 100
+        && data.picName is string && data.picName.size() >= 1 && data.picName.size() <= 80
+        && data.picPhone is string && data.picPhone.size() <= 24
+        && isIsoDate(data.loanDate)
+        && data.status in ['Aktif', 'Perawatan', 'Nonaktif']
+        && (data.odometer is int || data.odometer is float) && data.odometer >= 0 && data.odometer <= 9999999
+        && isIsoDate(data.taxAnnualDue)
+        && isIsoDate(data.tax5YearDue)
+        && data.kirRequired is bool
+        && isOptionalIsoDate(data.kirDue)
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'ownerId', 'vehicleId', 'plateNumber', 'sppgUnit', 'date',
+          'monthKey', 'category', 'amount', 'odometer', 'vendor',
+          'receiptNo', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'vehicleId', 'plateNumber', 'sppgUnit', 'date',
+          'monthKey', 'category', 'amount', 'odometer', 'vendor',
+          'receiptNo', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128 && isValidId(data.ownerId)
+        && data.vehicleId is string && data.vehicleId.size() <= 128 && isValidId(data.vehicleId)
+        && data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 24
+        && data.sppgUnit is string && data.sppgUnit.size() >= 2 && data.sppgUnit.size() <= 100
+        && isIsoDate(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.category in [
+          'BBM',
+          'Tol & Parkir',
+          'Servis & Perbaikan',
+          'Pajak & STNK',
+          'Uji KIR',
+          'Suku Cadang & Ban',
+          'Lainnya'
+        ]
+        && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 1000000000
+        && (data.odometer is int || data.odometer is float) && data.odometer >= 0 && data.odometer <= 9999999
+        && data.vendor is string && data.vendor.size() <= 120
+        && data.receiptNo is string && data.receiptNo.size() <= 60
+        && data.description is string && data.description.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenance(data) {
+      return data.keys().hasAll([
+          'ownerId', 'vehicleId', 'plateNumber', 'sppgUnit', 'recordType',
+          'date', 'odometer', 'workshopOrAgency', 'resultStatus', 'nextDueDate',
+          'nextDueOdometer', 'cost', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'vehicleId', 'plateNumber', 'sppgUnit', 'recordType',
+          'date', 'odometer', 'workshopOrAgency', 'resultStatus', 'nextDueDate',
+          'nextDueOdometer', 'cost', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128 && isValidId(data.ownerId)
+        && data.vehicleId is string && data.vehicleId.size() <= 128 && isValidId(data.vehicleId)
+        && data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 24
+        && data.sppgUnit is string && data.sppgUnit.size() >= 2 && data.sppgUnit.size() <= 100
+        && data.recordType in ['Servis Berkala', 'Perbaikan', 'Uji KIR', 'Perpanjangan Pajak']
+        && isIsoDate(data.date)
+        && (data.odometer is int || data.odometer is float) && data.odometer >= 0 && data.odometer <= 9999999
+        && data.workshopOrAgency is string && data.workshopOrAgency.size() <= 120
+        && data.resultStatus in ['Selesai', 'Lulus', 'Perlu Perbaikan', 'Terjadwal']
+        && isOptionalIsoDate(data.nextDueDate)
+        && (data.nextDueOdometer is int || data.nextDueOdometer is float) && data.nextDueOdometer >= 0 && data.nextDueOdometer <= 9999999
+        && (data.cost is int || data.cost is float) && data.cost >= 0 && data.cost <= 1000000000
+        && data.notes is string && data.notes.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function parentVehicleOwnedBy(vehicleId, uid) {
+      return exists(/databases/$(database)/documents/vehicles/$(vehicleId))
+        && get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.ownerId == uid;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwnerId(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwnerId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwnerId(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'demoSeeded', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // --- Collection: /vehicles/{vehicleId} ---
+    match /vehicles/{vehicleId} {
+      allow get: if isSignedIn() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'plateNumber', 'brandModel', 'year', 'vehicleType', 'sppgUnit',
+            'picName', 'picPhone', 'loanDate', 'status', 'odometer',
+            'taxAnnualDue', 'tax5YearDue', 'kirRequired', 'kirDue', 'notes', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /expenses/{expenseId} ---
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid);
+      allow update: if isVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'plateNumber', 'sppgUnit', 'date', 'monthKey',
+            'category', 'amount', 'odometer', 'vendor', 'receiptNo',
+            'description', 'updatedAt'
+          ]) && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid))
+        );
+      allow delete: if isVerified() && isValidId(expenseId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /maintenance/{recordId} ---
+    match /maintenance/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(recordId)
+        && isValidMaintenance(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid);
+      allow update: if isVerified()
+        && isValidId(recordId)
+        && isValidMaintenance(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'plateNumber', 'sppgUnit', 'recordType', 'date',
+            'odometer', 'workshopOrAgency', 'resultStatus', 'nextDueDate',
+            'nextDueOdometer', 'cost', 'notes', 'updatedAt'
+          ]) && parentVehicleOwnedBy(incoming().vehicleId, request.auth.uid))
+        );
+      allow delete: if isVerified() && isValidId(recordId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- Admins Collection (Read-only for self check) ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+  }
+}
