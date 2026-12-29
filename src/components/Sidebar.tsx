@@ -5,7 +5,6 @@ import {
   LogOut,
   ReceiptText,
   Truck,
-  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -82,15 +81,6 @@ const NAV_ITEMS: {
     activeBg: 'bg-gradient-to-r from-indigo-500 to-blue-500 text-white shadow-sm',
     hoverBg: 'hover:bg-indigo-100/70 hover:text-indigo-900',
   },
-  {
-    id: 'users',
-    label: 'Manajemen Pengguna',
-    icon: Users,
-    iconColor: 'text-violet-600',
-    activeBg: 'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-sm',
-    hoverBg: 'hover:bg-violet-100/70 hover:text-violet-900',
-    adminOnly: true,
-  },
 ];
 
 export function Sidebar({
@@ -105,9 +95,7 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || userRole === 'admin'
-  );
+  const visibleItems = NAV_ITEMS;
 
   const handleSelect = (id: NavSection) => {
     onSelectSection(id);

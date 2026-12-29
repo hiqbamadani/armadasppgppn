@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Bell, CheckCircle2, FileSpreadsheet, Menu, Plus } from 'lucide-react';
-import { api, ApiError } from './lib/api';
+import { auth, googleProvider, testConnection } from './lib/firebase';
+import {
+  createExpense,
+  createMaintenance,
+  createVehicle,
+  deleteExpense,
+  deleteMaintenance,
+  deleteVehicle,
+  ensureUserWorkspace,
+  saveComplianceRenewal,
+  subscribeFleetData,
+  updateExpense,
+  updateMaintenance,
+  updateVehicle,
+} from './lib/firebaseService';
+import { seedSampleFleetData } from './lib/demoSeed';
 import { exportMonthlyReportToExcel } from './lib/excel';
 import {
   computeComplianceAlerts,
@@ -11,12 +27,11 @@ import {
   getUrgencyLabel,
 } from './lib/utils';
 import type {
-  AppUser,
   ComplianceAlert,
   Expense,
   MaintenanceRecord,
   NavSection,
-  UserRole,
+  UserWorkspace,
   Vehicle,
 } from './types';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -28,7 +43,6 @@ import { ExpensesView } from './components/ExpensesView';
 import { MaintenanceView } from './components/MaintenanceView';
 import { AlertsView } from './components/AlertsView';
 import { ReportsView } from './components/ReportsView';
-import { UsersView } from './components/UsersView';
 import {
   ExpenseModal,
   MaintenanceModal,
@@ -67,18 +81,32 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   },
   users: {
     title: 'Manajemen Pengguna',
-    subtitle: 'Kelola akun admin dan operator yang memiliki akses ke Armada SPPG',
+    subtitle: 'Pengaturan akun pengguna aplikasi Armada SPPG',
   },
 };
 
+function parseFriendlyError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes('Quota exceeded')) {
+    return 'Kuota harian Firebase Firestore tercapai. Kuota akan reset besok.';
+  }
+  if (raw.includes('Missing or insufficient permissions')) {
+    return 'Akses ditolak oleh aturan keamanan Firestore. Pastikan akun Google Anda terverifikasi.';
+  }
+  if (raw.includes('popup-closed-by-user')) {
+    return 'Jendela login Google ditutup sebelum selesai.';
+  }
+  if (raw.includes('popup-blocked')) {
+    return 'Jendela popup login diblokir browser. Izinkan popup untuk situs ini.';
+  }
+  return raw || 'Terjadi kesalahan saat memproses data ke Firebase.';
+}
+
 function ArmadaApp() {
-  const [authChecking, setAuthChecking] = useState(true);
-  const [needsSetup, setNeedsSetup] = useState(false);
-  const [defaultAdminUsername, setDefaultAdminUsername] = useState('Obym');
-  // Token lives strictly in React memory (never persisted to localStorage/sessionStorage)
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<AppUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [workspace, setWorkspace] = useState<UserWorkspace | null>(null);
 
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -86,8 +114,6 @@ function ArmadaApp() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceRecord[]>([]);
-  const [usersList, setUsersList] = useState<AppUser[]>([]);
-  const [demoSeeded, setDemoSeeded] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -133,7 +159,7 @@ function ArmadaApp() {
     setToast(msg);
     window.setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 3600);
+    }, 4000);
   }, []);
 
   // Modals
@@ -158,72 +184,75 @@ function ArmadaApp() {
     onConfirm: () => Promise<void>;
   } | null>(null);
 
-  const handleSessionExpired = useCallback(() => {
-    setToken(null);
-    setUser(null);
-    setVehicles([]);
-    setExpenses([]);
-    setMaintenance([]);
-    setUsersList([]);
-    setActiveSection('overview');
-    setAuthError('Sesi Anda telah berakhir. Silakan masuk kembali.');
+  // Startup Firestore connectivity check
+  useEffect(() => {
+    void testConnection().then((ok) => {
+      if (!ok) {
+        setAuthError('Tidak dapat terhubung ke Firebase Firestore. Periksa konfigurasi Firebase.');
+      }
+    });
   }, []);
 
-  const handleApiError = useCallback(
-    (err: unknown) => {
-      if (err instanceof ApiError && err.status === 401) {
-        handleSessionExpired();
-        return;
-      }
-      const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat memproses data.';
-      showToast(msg);
-    },
-    [handleSessionExpired, showToast]
-  );
-
-  // Check whether initial admin setup is needed on mount
+  // Firebase Auth listener
   useEffect(() => {
-    api
-      .getAuthStatus()
-      .then((res) => {
-        setNeedsSetup(res.needsSetup);
-        if (res.defaultAdminUsername) {
-          setDefaultAdminUsername(res.defaultAdminUsername);
-        }
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (!firebaseUser) {
+        setWorkspace(null);
+        setVehicles([]);
+        setExpenses([]);
+        setMaintenance([]);
+        setActiveSection('overview');
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Subscribe to Firestore collections when signed in
+  const uid = user?.uid ?? null;
+  const displayName = user?.displayName || user?.email?.split('@')[0] || 'Pengelola Armada';
+
+  useEffect(() => {
+    if (!authReady || !uid) return;
+    let active = true;
+    let unsubData: (() => void) | null = null;
+    setLoadingData(true);
+
+    ensureUserWorkspace(uid, displayName)
+      .then((ws) => {
+        if (!active) return;
+        setWorkspace(ws);
+        unsubData = subscribeFleetData(uid, {
+          onWorkspace: (nextWs) => {
+            if (active && nextWs) setWorkspace(nextWs);
+          },
+          onVehicles: (list) => {
+            if (active) setVehicles(list);
+          },
+          onExpenses: (list) => {
+            if (active) setExpenses(list);
+          },
+          onMaintenance: (list) => {
+            if (active) setMaintenance(list);
+          },
+          onError: (err) => {
+            if (active) showToast(parseFriendlyError(err));
+          },
+        });
       })
-      .catch(() => {
-        setAuthError('Tidak dapat terhubung ke server.');
+      .catch((err) => {
+        if (active) showToast(parseFriendlyError(err));
       })
       .finally(() => {
-        setAuthChecking(false);
+        if (active) setLoadingData(false);
       });
-  }, []);
 
-  const refreshData = useCallback(
-    async (activeToken: string, role: UserRole) => {
-      const boot = await api.bootstrap(activeToken);
-      setVehicles(boot.vehicles);
-      setExpenses(boot.expenses);
-      setMaintenance(boot.maintenance);
-      setDemoSeeded(boot.demoSeeded);
-
-      if (role === 'admin') {
-        const usersRes = await api.getUsers(activeToken);
-        setUsersList(usersRes.users);
-      } else {
-        setUsersList([]);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    if (!token || !user) return;
-    setLoadingData(true);
-    refreshData(token, user.role)
-      .catch(handleApiError)
-      .finally(() => setLoadingData(false));
-  }, [token, user, refreshData, handleApiError]);
+    return () => {
+      active = false;
+      if (unsubData) unsubData();
+    };
+  }, [authReady, uid, displayName, showToast]);
 
   const alerts = useMemo(
     () => computeComplianceAlerts(vehicles, reminderDays),
@@ -241,68 +270,36 @@ function ArmadaApp() {
     [alerts]
   );
   const actionableAlertCount = actionableAlerts.length;
+  const demoSeeded = Boolean(workspace?.demoSeeded);
 
-  // --- Auth handlers ---
-  const handleLogin = async (username: string, password: string) => {
+  // --- Auth Handlers ---
+  const handleGoogleSignIn = async () => {
     setAuthError(null);
     try {
-      const res = await api.login(username, password);
-      setToken(res.token);
-      setUser(res.user);
-      setNeedsSetup(false);
-      setActiveSection('overview');
+      await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Gagal masuk.');
-    }
-  };
-
-  const handleSetupAdmin = async (
-    username: string,
-    displayName: string,
-    password: string
-  ) => {
-    setAuthError(null);
-    try {
-      const res = await api.setupAdmin({ username, displayName, password });
-      setToken(res.token);
-      setUser(res.user);
-      setNeedsSetup(false);
-      setActiveSection('overview');
-      showToast(`Akun admin @${res.user.username} berhasil diaktifkan.`);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Gagal mengaktifkan akun admin.');
+      setAuthError(parseFriendlyError(err));
     }
   };
 
   const handleSignOut = async () => {
     try {
-      await api.logout(token);
-    } catch {
-      // ignore logout network errors
+      await signOut(auth);
+      setAuthError(null);
+    } catch (err) {
+      showToast(parseFriendlyError(err));
     }
-    setToken(null);
-    setUser(null);
-    setVehicles([]);
-    setExpenses([]);
-    setMaintenance([]);
-    setUsersList([]);
-    setActiveSection('overview');
-    setAuthError(null);
-    api
-      .getAuthStatus()
-      .then((res) => setNeedsSetup(res.needsSetup))
-      .catch(() => {});
   };
 
+  // --- Demo Seed ---
   const handleSeedDemo = async () => {
-    if (!token || !user || demoSeeded) return;
+    if (!uid || demoSeeded || vehicles.length > 0) return;
     setSeeding(true);
     try {
-      await api.seedDemo(token);
-      await refreshData(token, user.role);
-      showToast('Data contoh berhasil dimuat (4 armada, 5 pengeluaran, 2 riwayat servis/KIR).');
+      await seedSampleFleetData(uid, displayName);
+      showToast('Data contoh berhasil disimpan ke Firebase Firestore (4 armada, 4 pengeluaran, 2 riwayat servis/KIR).');
     } catch (err) {
-      handleApiError(err);
+      showToast(parseFriendlyError(err));
     } finally {
       setSeeding(false);
     }
@@ -310,41 +307,35 @@ function ArmadaApp() {
 
   // --- Vehicle CRUD ---
   const handleSaveVehicle = async (data: VehicleFormData) => {
-    if (!token || !user) return;
+    if (!uid) return;
     setSaving(true);
     try {
       if (vehicleModal.editing) {
-        await api.updateVehicle(token, vehicleModal.editing.id, data as unknown as Record<string, unknown>);
+        await updateVehicle(uid, vehicleModal.editing, data);
         showToast(`Data mobil ${data.plateNumber} berhasil diperbarui.`);
       } else {
-        await api.createVehicle(token, data as unknown as Record<string, unknown>);
-        showToast(`Mobil ${data.plateNumber} berhasil ditambahkan.`);
+        await createVehicle(uid, data);
+        showToast(`Mobil ${data.plateNumber} berhasil ditambahkan ke Firebase.`);
       }
-      await refreshData(token, user.role);
       setVehicleModal({ open: false, editing: null });
     } catch (err) {
-      handleApiError(err);
+      showToast(parseFriendlyError(err));
     } finally {
       setSaving(false);
     }
   };
 
   const handleRequestDeleteVehicle = (vehicle: Vehicle) => {
-    if (!user || user.role !== 'admin') {
-      showToast('Hanya akun admin yang dapat menghapus data mobil.');
-      return;
-    }
     setConfirmDelete({
       title: `Hapus mobil ${vehicle.plateNumber}?`,
       message: `Data kendaraan di ${vehicle.sppgUnit} akan dihapus beserta riwayat pengeluaran dan servis/KIR terkait.`,
       onConfirm: async () => {
-        if (!token || !user) return;
+        if (!uid) return;
         try {
-          await api.deleteVehicle(token, vehicle.id);
-          await refreshData(token, user.role);
+          await deleteVehicle(uid, vehicle.id);
           showToast(`Mobil ${vehicle.plateNumber} telah dihapus.`);
         } catch (err) {
-          handleApiError(err);
+          showToast(parseFriendlyError(err));
         }
       },
     });
@@ -352,20 +343,24 @@ function ArmadaApp() {
 
   // --- Expense CRUD ---
   const handleSaveExpense = async (data: ExpenseFormData) => {
-    if (!token || !user) return;
+    if (!uid) return;
+    const vehicle = vehicles.find((v) => v.id === data.vehicleId);
+    if (!vehicle) {
+      showToast('Kendaraan tidak ditemukan.');
+      return;
+    }
     setSaving(true);
     try {
       if (expenseModal.editing) {
-        await api.updateExpense(token, expenseModal.editing.id, data as unknown as Record<string, unknown>);
+        await updateExpense(expenseModal.editing.id, vehicle, data);
         showToast('Pengeluaran berhasil diperbarui.');
       } else {
-        await api.createExpense(token, data as unknown as Record<string, unknown>);
+        await createExpense(uid, vehicle, data);
         showToast(`Pengeluaran ${data.category} berhasil dicatat.`);
       }
-      await refreshData(token, user.role);
       setExpenseModal({ open: false, editing: null });
     } catch (err) {
-      handleApiError(err);
+      showToast(parseFriendlyError(err));
     } finally {
       setSaving(false);
     }
@@ -376,13 +371,11 @@ function ArmadaApp() {
       title: 'Hapus catatan pengeluaran?',
       message: `${expense.category} untuk ${expense.plateNumber} akan dihapus dari laporan bulanan.`,
       onConfirm: async () => {
-        if (!token || !user) return;
         try {
-          await api.deleteExpense(token, expense.id);
-          await refreshData(token, user.role);
+          await deleteExpense(expense.id);
           showToast('Catatan pengeluaran telah dihapus.');
         } catch (err) {
-          handleApiError(err);
+          showToast(parseFriendlyError(err));
         }
       },
     });
@@ -390,24 +383,24 @@ function ArmadaApp() {
 
   // --- Maintenance & KIR CRUD ---
   const handleSaveMaintenance = async (data: MaintenanceFormData) => {
-    if (!token || !user) return;
+    if (!uid) return;
+    const vehicle = vehicles.find((v) => v.id === data.vehicleId);
+    if (!vehicle) {
+      showToast('Kendaraan tidak ditemukan.');
+      return;
+    }
     setSaving(true);
     try {
       if (maintenanceModal.editing) {
-        await api.updateMaintenance(
-          token,
-          maintenanceModal.editing.id,
-          data as unknown as Record<string, unknown>
-        );
+        await updateMaintenance(maintenanceModal.editing.id, vehicle, data);
         showToast('Riwayat servis/KIR berhasil diperbarui.');
       } else {
-        await api.createMaintenance(token, data as unknown as Record<string, unknown>);
+        await createMaintenance(uid, vehicle, data);
         showToast(`${data.recordType} berhasil dicatat.`);
       }
-      await refreshData(token, user.role);
       setMaintenanceModal({ open: false, editing: null });
     } catch (err) {
-      handleApiError(err);
+      showToast(parseFriendlyError(err));
     } finally {
       setSaving(false);
     }
@@ -418,13 +411,11 @@ function ArmadaApp() {
       title: 'Hapus riwayat servis / KIR?',
       message: `Catatan ${record.recordType} untuk ${record.plateNumber} akan dihapus permanen.`,
       onConfirm: async () => {
-        if (!token || !user) return;
         try {
-          await api.deleteMaintenance(token, record.id);
-          await refreshData(token, user.role);
+          await deleteMaintenance(record.id);
           showToast('Riwayat servis / KIR telah dihapus.');
         } catch (err) {
-          handleApiError(err);
+          showToast(parseFriendlyError(err));
         }
       },
     });
@@ -432,12 +423,15 @@ function ArmadaApp() {
 
   // --- Quick Renewal ---
   const handleSaveRenewal = async (data: RenewalFormData) => {
-    if (!token || !user) return;
+    if (!uid) return;
+    const vehicle = vehicles.find((v) => v.id === data.alert.vehicleId);
+    if (!vehicle) {
+      showToast('Kendaraan tidak ditemukan.');
+      return;
+    }
     setSaving(true);
     try {
-      await api.createRenewal(token, {
-        vehicleId: data.alert.vehicleId,
-        kind: data.alert.kind,
+      await saveComplianceRenewal(uid, vehicle, data.alert, {
         renewalDate: data.renewalDate,
         nextDueDate: data.nextDueDate,
         cost: data.cost,
@@ -445,67 +439,29 @@ function ArmadaApp() {
         notes: data.notes,
         logToExpense: data.logToExpense,
       });
-      await refreshData(token, user.role);
       showToast(`Jadwal ${data.alert.kind} ${data.alert.plateNumber} berhasil diperbarui.`);
       setRenewalAlert(null);
     } catch (err) {
-      handleApiError(err);
+      showToast(parseFriendlyError(err));
     } finally {
       setSaving(false);
     }
   };
 
-  // --- User Management (Admin) ---
-  const handleCreateUser = async (data: {
-    username: string;
-    displayName: string;
-    password: string;
-    role: UserRole;
-  }) => {
-    if (!token || !user) return;
-    await api.createUser(token, data);
-    await refreshData(token, user.role);
-    showToast(`Akun @${data.username} berhasil dibuat.`);
-  };
-
-  const handleRequestDeleteUser = (target: AppUser) => {
-    setConfirmDelete({
-      title: `Hapus akun @${target.username}?`,
-      message: `Akun ${target.displayName} tidak lagi dapat masuk ke aplikasi Armada SPPG.`,
-      onConfirm: async () => {
-        if (!token || !user) return;
-        try {
-          await api.deleteUser(token, target.id);
-          await refreshData(token, user.role);
-          showToast(`Akun @${target.username} telah dihapus.`);
-        } catch (err) {
-          handleApiError(err);
-        }
-      },
-    });
-  };
-
-  if (authChecking) {
+  if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-sm font-medium text-teal-800">Memuat ruang kerja...</div>
+        <div className="text-sm font-medium text-teal-800">Menghubungkan ke Firebase...</div>
       </div>
     );
   }
 
-  if (!user || !token) {
-    return (
-      <AuthGate
-        needsSetup={needsSetup}
-        defaultAdminUsername={defaultAdminUsername}
-        onLogin={handleLogin}
-        onSetupAdmin={handleSetupAdmin}
-        errorMessage={authError}
-      />
-    );
+  if (!user) {
+    return <AuthGate onGoogleSignIn={handleGoogleSignIn} errorMessage={authError} />;
   }
 
   const meta = SECTION_META[activeSection];
+  const userHandle = user.email ? user.email.split('@')[0] : 'pengguna';
 
   return (
     <div className="min-h-screen flex">
@@ -514,9 +470,9 @@ function ArmadaApp() {
         onSelectSection={setActiveSection}
         alertCount={actionableAlertCount}
         overdueCount={overdueCount}
-        userName={user.displayName}
-        username={user.username}
-        userRole={user.role}
+        userName={displayName}
+        username={userHandle}
+        userRole="admin"
         onSignOut={handleSignOut}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -716,7 +672,7 @@ function ArmadaApp() {
                   vehicles={vehicles}
                   expenses={expenses}
                   maintenance={maintenance}
-                  canDelete={user.role === 'admin'}
+                  canDelete
                   onAddVehicle={() => setVehicleModal({ open: true, editing: null })}
                   onEditVehicle={(v) => setVehicleModal({ open: true, editing: v })}
                   onDeleteVehicle={handleRequestDeleteVehicle}
@@ -767,15 +723,6 @@ function ArmadaApp() {
                   onExportSuccess={(filename) =>
                     showToast(`Laporan berhasil diunduh: ${filename}`)
                   }
-                />
-              )}
-
-              {activeSection === 'users' && user.role === 'admin' && (
-                <UsersView
-                  users={usersList}
-                  currentUserId={user.id}
-                  onCreateUser={handleCreateUser}
-                  onDeleteUser={handleRequestDeleteUser}
                 />
               )}
             </>

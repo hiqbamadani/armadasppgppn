@@ -1,5 +1,5 @@
 import { addDays, format, subDays } from 'date-fns';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 function isoOffset(days: number): string {
@@ -230,17 +230,33 @@ export async function seedSampleFleetData(uid: string, displayName: string): Pro
     });
   }
 
-  batch2.set(
-    doc(db, 'users', uid),
-    {
-      ownerId: uid,
-      displayName: (displayName || 'Pengelola Armada').slice(0, 100),
+  const userRef = doc(db, 'users', uid);
+  let userExists = false;
+  try {
+    const snap = await getDoc(userRef);
+    userExists = snap.exists();
+  } catch {
+    userExists = false;
+  }
+
+  if (userExists) {
+    batch2.update(userRef, {
       demoSeeded: true,
-      createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    },
-    { merge: false }
-  );
+    });
+  } else {
+    batch2.set(
+      userRef,
+      {
+        ownerId: uid,
+        displayName: (displayName || 'Pengelola Armada').slice(0, 100),
+        demoSeeded: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: false }
+    );
+  }
 
   try {
     await batch2.commit();
