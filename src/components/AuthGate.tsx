@@ -16,7 +16,7 @@ interface AuthGateProps {
   onClearError: () => void;
 }
 
-const HERO_IMAGE = '/src/assets/images/fleet_hero_van_1798516369912.jpg';
+const HERO_IMAGE = '/src/assets/images/fleet_ppn_office_1798602118738.jpg';
 
 export function AuthGate({ onLogin, errorMessage, onClearError }: AuthGateProps) {
   const [username, setUsername] = useState('');
@@ -61,11 +61,15 @@ export function AuthGate({ onLogin, errorMessage, onClearError }: AuthGateProps)
       <header className="w-full border-b border-teal-100 bg-white/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500 to-sky-500 text-white flex items-center justify-center shadow-xs">
-              <Truck className="w-4 h-4" />
+            <div className="h-10 w-10 rounded-lg bg-white flex items-center justify-center shrink-0 overflow-hidden">
+              <img
+                src="/assets/aistudio/Logo_PPN_7028391e.png"
+                alt="Logo PPN Group"
+                className="h-full w-full object-contain"
+              />
             </div>
             <span className="text-lg font-bold tracking-tight text-teal-950 whitespace-nowrap">
-              Armada SPPG
+              Armada SPPG PPN
             </span>
           </div>
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
