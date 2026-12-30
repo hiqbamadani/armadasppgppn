@@ -94,7 +94,7 @@ export function AuthGate({ onLogin, errorMessage, onClearError }: AuthGateProps)
                   Pantau Operasional, Service, Pajak dan KIR Armada
                 </h1>
                 <p className="text-sm lg:text-base text-slate-600 leading-relaxed">
-                  Kelola kendaraan yang dipinjamkan ke dapur SPPG langsung di database cloud Firebase dengan sinkronisasi real-time, notifikasi otomatis jatuh tempo, serta laporan bulanan siap unduh dalam format Excel.
+                  Kelola Kendaraan yang ada di Dapur SPPG. Notifikasi otomatis jatuh tempo, serta laporan bulanan siap unduh dalam Excel
                 </p>
               </div>
 
