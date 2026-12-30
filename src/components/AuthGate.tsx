@@ -91,7 +91,7 @@ export function AuthGate({ onLogin, errorMessage, onClearError }: AuthGateProps)
                   Sistem Monitoring Armada Dapur SPPG
                 </p>
                 <h1 className="text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 leading-[1.15] mb-3 [text-wrap:balance]">
-                  Pantau operasional, pengeluaran BBM, servis, pajak, dan Uji KIR armada.
+                  Pantau Operasional, Service, Pajak dan KIR Armada
                 </h1>
                 <p className="text-sm lg:text-base text-slate-600 leading-relaxed">
                   Kelola kendaraan yang dipinjamkan ke dapur SPPG langsung di database cloud Firebase dengan sinkronisasi real-time, notifikasi otomatis jatuh tempo, serta laporan bulanan siap unduh dalam format Excel.
@@ -217,7 +217,7 @@ export function AuthGate({ onLogin, errorMessage, onClearError }: AuthGateProps)
                   </div>
                   <div className="flex items-center gap-2.5 text-xs text-slate-600">
                     <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Rekap bulanan BBM, servis & perawatan siap unduh (.xlsx)</span>
+                    <span>Rekap bulanan servis & perawatan siap unduh (.xlsx)</span>
                   </div>
                 </div>
               </div>
